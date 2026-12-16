@@ -1,16 +1,33 @@
+"""Punkt wejścia aplikacji: obiekt FastAPI, start aplikacji i endpointy."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
+from app import models  # noqa: F401 – rejestruje modele w Base.metadata
 from app.config import settings
+from app.db import Base, engine
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    """Przy starcie aplikacji tworzy brakujące tabele w bazie."""
+    Base.metadata.create_all(engine)
+    yield
+
 
 app = FastAPI(
     title="System Strefy Płatnego Parkowania",
     version=settings.app_version,
     description="API do zarządzania prostą strefą płatnego parkowania.",
+    lifespan=lifespan,
 )
 
 
 @app.get("/")
 async def root():
+    """Podstawowe informacje o aplikacji: nazwa, środowisko i wersja."""
     return {
         "name": app.title,
         "env": settings.app_env,
@@ -20,4 +37,5 @@ async def root():
 
 @app.get("/health")
 async def health():
+    """Sprawdzenie, czy aplikacja działa. Celowo nie odpytuje bazy."""
     return {"status": "ok"}
