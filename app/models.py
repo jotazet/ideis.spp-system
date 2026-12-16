@@ -26,7 +26,7 @@ class Zone(Base):
     __tablename__ = "zones"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    name: Mapped[str] = mapped_column(String(16), unique=True)
+    name: Mapped[str] = mapped_column(String(32), unique=True)
     is_active: Mapped[bool] = mapped_column(default=True)
 
     pricing_rules: Mapped[list[PricingRule]] = relationship(

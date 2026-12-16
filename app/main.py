@@ -7,18 +7,21 @@ from fastapi import FastAPI
 
 from app import models  # noqa: F401 – rejestruje modele w Base.metadata
 from app.config import settings
-from app.db import Base, engine
+from app.db import Base, SessionLocal, engine
+from app.seed import seed
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-    """Przy starcie aplikacji tworzy brakujące tabele w bazie."""
+    """Przy starcie tworzy brakujące tabele i wstawia dane startowe."""
     Base.metadata.create_all(engine)
+    with SessionLocal() as session:
+        seed(session)
     yield
 
 
 app = FastAPI(
-    title="System Strefy Płatnego Parkowania",
+    title="System Strefy Płatn  ego Parkowania",
     version=settings.app_version,
     description="API do zarządzania prostą strefą płatnego parkowania.",
     lifespan=lifespan,
