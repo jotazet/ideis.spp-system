@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call: # CD (#8) wywołuje ten workflow przed wdrożeniem
+  workflow_dispatch: # ręczne uruchomienie z zakładki Actions
+
+# Nowy push do tego samego PR anuluje poprzedni, niedokończony przebieg
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2 # brak tagu v10, tylko pełne wersje
+        with:
+          enable-cache: true
+
+      - name: Instalacja zależności
+        run: uv sync --locked
+
+      - name: ruff check
+        run: uv run ruff check --output-format=github .
+
+      - name: ruff format
+        run: uv run ruff format --check .
+
+  test:
+    name: Testy (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@v10.4.2 # brak tagu v10, tylko pełne wersje
+        with:
+          enable-cache: true
+
+      - name: Instalacja zależności
+        run: uv sync --locked
+
+      - name: pytest z pokryciem
+        run: >
+          uv run pytest
+          --junitxml=reports/junit.xml
+          --cov=app
+          --cov-report=term
+          --cov-report=xml:reports/coverage.xml
+          --cov-report=html:reports/htmlcov
+
+      - name: Pokrycie kodu w podsumowaniu
+        if: ${{ !cancelled() }}
+        run: |
+          echo "## Pokrycie kodu" >> "$GITHUB_STEP_SUMMARY"
+          uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Artefakt z wynikami
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: reports/
+          retention-days: 14
+
+  test-report:
+    name: Raport testów
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      checks: write # check „Wyniki testów” na PR
+      pull-requests: write # komentarz z wynikami na PR
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: test-reports
+          path: reports
+
+      - uses: EnricoMi/publish-unit-test-result-action@v2
+        with:
+          files: reports/junit.xml
+          check_name: Wyniki testów
+          comment_title: Wyniki testów
+
+  docker:
+    name: Build obrazu Docker
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          build-args: APP_VERSION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
