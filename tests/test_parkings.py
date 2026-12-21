@@ -21,7 +21,6 @@ from app.services.parkings import (
 )
 
 NOW = datetime(2027, 1, 13, 9, 0, tzinfo=UTC)  # środa 10:00 PL
-TODO = pytest.mark.skip(reason="Do uzupełnienia")
 
 
 def add_parking(
@@ -68,29 +67,39 @@ def test_cannot_start_when_vehicle_has_active_parking(db, zone_a):
         start_session(db, "KR12345", zone_a.id, 60, NOW)
 
 
-@TODO
 def test_start_saves_parking_with_price_and_end(db, zone_a):
-    # start_session(db, "KR12345", zone_a.id, 90, NOW) → zapisany postój:
-    # starts_at == NOW, ends_at == NOW + 90 min, amount == Decimal("14.00")
-    ...
+    # śr 10:00 PL, 90 min → 9 + 5 = 14.00, koniec 11:30 PL
+    parking = start_session(db, "KR12345", zone_a.id, 90, NOW)
+
+    db.refresh(parking)  # odczyt z bazy – sprawdza, że postój został zapisany
+    assert parking.license_plate == "KR12345"
+    assert parking.zone.id == zone_a.id
+    assert parking.starts_at == NOW
+    assert parking.ends_at == NOW + timedelta(minutes=90)
+    assert parking.amount == Decimal("14.00")
 
 
-@TODO
 def test_started_parking_is_active(db, zone_a):
-    # po start_session get_active_session(db, "KR12345", NOW) zwraca ten postój
-    ...
+    parking = start_session(db, "KR12345", zone_a.id, 60, NOW)
+
+    assert get_active_session(db, "KR12345", NOW).id == parking.id
 
 
-@TODO
 def test_can_start_again_after_previous_ended(db, zone_a):
-    # add_parking zakończony godzinę temu → start_session przechodzi
-    ...
+    # poprzedni postój zakończył się godzinę temu → nowy zakup przechodzi
+    add_parking(
+        db, zone_a, starts=NOW - timedelta(hours=2), ends=NOW - timedelta(hours=1)
+    )
+
+    new_parking = start_session(db, "KR12345", zone_a.id, 60, NOW)
+
+    assert get_active_session(db, "KR12345", NOW).id == new_parking.id
 
 
-@TODO
 def test_invalid_minutes_raise(db, zone_a):
     # minutes=0 → ValueError (z calculate_price)
-    ...
+    with pytest.raises(ValueError):
+        start_session(db, "KR12345", zone_a.id, 0, NOW)
 
 
 # --- get_active_session (kontrola) ------------------------------------------------

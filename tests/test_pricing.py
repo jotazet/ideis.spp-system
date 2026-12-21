@@ -5,7 +5,7 @@ Daty podajemy w UTC: zimą czas polski = UTC+1, latem UTC+2.
 
 """
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -16,15 +16,17 @@ from app.services.pricing import (
     calculate_end,
     calculate_price,
     calculate_refund,
+    current_tariff,
 )
 from tests.helpers import (
+    FRIDAY,
+    SATURDAY,
+    SUMMER_WEDNESDAY,
     WEDNESDAY,
     make_rules,
     make_tariff,
     utc,
 )
-
-TODO = pytest.mark.skip(reason="Do uzupełnienia")
 
 # Fixture zone_a_tariffs (taryfa Strefy A jak w seed) jest w tests/conftest.py.
 
@@ -62,38 +64,35 @@ def test_free_time_does_not_advance_progression(zone_a_tariffs):
     assert calculate_price(zone_a_tariffs, utc(WEDNESDAY, 7), 180) == Decimal("19.00")
 
 
-@TODO
 def test_one_full_hour(zone_a_tariffs):
     # śr 10:00 PL, 60 min → 9.00
-    ...
+    assert calculate_price(zone_a_tariffs, utc(WEDNESDAY, 9), 60) == Decimal("9.00")
 
 
-@TODO
-def test_price_is_rounded_to_grosz():
-    # [make_tariff(make_rules(price="7.00"))], śr 10:00 PL, 10 min → 1.17 (1,1666… w górę)
-    ...
+def test_price_is_rounded_to_grosz(zone_a_tariffs):
+    # śr 10:00 PL, 10 min → 1.17 (1,1666… w górę)
+    tariffs = [make_tariff(make_rules(price="7.00"))]
+    assert calculate_price(tariffs, utc(WEDNESDAY, 9), 10) == Decimal("1.17")
 
 
-@TODO
 def test_price_always_has_two_decimal_places(zone_a_tariffs):
     # śr 10:00 PL, 60 min → wynik ma 2 miejsca po przecinku
-    # podpowiedź: price.as_tuple().exponent == -2
-    ...
+    price = calculate_price(zone_a_tariffs, utc(WEDNESDAY, 9), 60)
+    assert price.as_tuple().exponent == -2
 
 
 # --- B. Granice płatnych godzin ------------------------------------------------
 
 
-@TODO
 @pytest.mark.parametrize(
     ("starts_at", "minutes", "expected"),
     [
-        # (utc(WEDNESDAY, 7, 30), 60, Decimal("4.50")),  # 8:30 PL – płatne 9:00–9:30
-        # 21:30 PL, 60 min → 4.50 (płatne 21:30–22:00)
-        # 7:00 PL, 60 min → 0.00 (całość przed)
-        # 22:00 PL, 60 min → 0.00 (end_time nie wchodzi w zakres)
-        # 21:00 PL, 60 min → 9.00 (dokładnie do końca)
-        # 9:00 PL, 60 min → 9.00 (dokładnie od początku)
+        (utc(WEDNESDAY, 7, 30), 60, Decimal("4.50")),  # 8:30 PL – płatne 9:00–9:30
+        (utc(WEDNESDAY, 20, 30), 60, Decimal("4.50")),  # 21:30 PL – płatne do 22:00
+        (utc(WEDNESDAY, 6), 60, Decimal("0.00")),  # 7:00 PL – całość przed
+        (utc(WEDNESDAY, 21), 60, Decimal("0.00")),  # 22:00 PL – end_time poza zakresem
+        (utc(WEDNESDAY, 20), 60, Decimal("9.00")),  # 21:00 PL – dokładnie do końca
+        (utc(WEDNESDAY, 8), 60, Decimal("9.00")),  # 9:00 PL – dokładnie od początku
     ],
 )
 def test_paid_hours_boundaries(zone_a_tariffs, starts_at, minutes, expected):
@@ -103,59 +102,69 @@ def test_paid_hours_boundaries(zone_a_tariffs, starts_at, minutes, expected):
 # --- C. Dni tygodnia i wiele dni ------------------------------------------------
 
 
-@TODO
 def test_saturday_is_free(zone_a_tariffs):
     # sob 16.01.2027, 10:00 PL, 60 min → 0.00
-    ...
+    assert calculate_price(zone_a_tariffs, utc(SATURDAY, 9), 60) == Decimal("0.00")
 
 
-@TODO
 def test_sunday_is_free(zone_a_tariffs):
     # nd 17.01.2027, 10:00 PL, 60 min → 0.00
-    ...
+    sunday = date(2027, 1, 17)
+
+    assert calculate_price(zone_a_tariffs, utc(sunday, 9), 60) == Decimal("0.00")
 
 
-@TODO
 def test_friday_evening_into_saturday(zone_a_tariffs):
     # pt 15.01.2027, 21:00 PL, 180 min → 9.00 (płatna tylko 1 h w piątek)
-    ...
+    assert calculate_price(zone_a_tariffs, utc(FRIDAY, 20), 180) == Decimal("9.00")
 
 
-@TODO
 def test_overnight_on_weekdays(zone_a_tariffs):
     # wt 12.01.2027, 21:00 PL, 13 h (do śr 10:00) → 19.00
     # (1. płatna godzina we wt 9 zł, 2. płatna godzina w śr 10 zł)
-    ...
+    tuesday = date(2027, 1, 12)
+
+    price = calculate_price(zone_a_tariffs, utc(tuesday, 20), 13 * 60)
+
+    assert price == Decimal("19.00")
 
 
-@TODO
-def test_different_rates_on_different_days(zone_a_tariffs):
-    # [make_tariff(make_rules() + make_rules(price="5.00", days=range(5, 6),
-    #                                    start=time(10), end=time(14)))]
+def test_different_rates_on_different_days():
+    # pon–pt 9–22 po 9 zł + sobota 10–14 po 5 zł
     # pt 15.01.2027, 21:00 PL do sob 12:00 PL → 22.00
     # (pt 1. h: 9; sob 2. h: 5 + 1; sob 3. h: 5 + 2)
-    ...
+    saturday_rules = make_rules(
+        price="5.00", days=range(5, 6), start=time(10), end=time(14)
+    )
+    tariffs = [make_tariff(make_rules() + saturday_rules)]
+
+    price = calculate_price(tariffs, utc(FRIDAY, 20), 15 * 60)
+
+    assert price == Decimal("22.00")
 
 
 # --- D. Strefy czasowe ----------------------------------------------------------
 
 
-@TODO
 def test_winter_time(zone_a_tariffs):
     # 13.01.2027, 09:00 UTC = 10:00 PL (UTC+1), 60 min → 9.00
-    ...
+    assert calculate_price(zone_a_tariffs, utc(WEDNESDAY, 9), 60) == Decimal("9.00")
 
 
-@TODO
 def test_summer_time(zone_a_tariffs):
     # 14.07.2027 (środa), 08:00 UTC = 10:00 PL (UTC+2), 60 min → 9.00
-    ...
+    price = calculate_price(zone_a_tariffs, utc(SUMMER_WEDNESDAY, 8), 60)
+
+    assert price == Decimal("9.00")
 
 
-@TODO
 def test_same_utc_hour_differs_between_winter_and_summer(zone_a_tariffs):
     # 07:30 UTC, 60 min: zimą (13.01) = 8:30 PL → 4.50, latem (14.07) = 9:30 PL → 9.00
-    ...
+    winter = calculate_price(zone_a_tariffs, utc(WEDNESDAY, 7, 30), 60)
+    summer = calculate_price(zone_a_tariffs, utc(SUMMER_WEDNESDAY, 7, 30), 60)
+
+    assert winter == Decimal("4.50")
+    assert summer == Decimal("9.00")
 
 
 # --- E. Wersje taryf ------------------------------------------------------------
@@ -263,23 +272,24 @@ def test_surcharges_come_from_active_version():
 # --- F. Błędne dane ----------------------------------------------------------------
 
 
-@TODO
 @pytest.mark.parametrize("minutes", [0, -10])
 def test_invalid_minutes_raise(zone_a_tariffs, minutes):
-    # with pytest.raises(ValueError): calculate_price(...)
-    ...
+    with pytest.raises(ValueError):
+        calculate_price(zone_a_tariffs, utc(WEDNESDAY, 9), minutes)
 
 
-@TODO
 def test_too_long_parking_raises(zone_a_tariffs):
-    # 🧠 ustal maksymalny czas postoju (np. 24 h) i sprawdź, że więcej → ValueError
-    ...
+    # maksymalny postój to MAX_MINUTES (24 h) – dokładnie tyle jeszcze wolno
+    calculate_price(zone_a_tariffs, utc(WEDNESDAY, 9), MAX_MINUTES)
+
+    with pytest.raises(ValueError):
+        calculate_price(zone_a_tariffs, utc(WEDNESDAY, 9), MAX_MINUTES + 1)
 
 
-@TODO
 def test_naive_datetime_raises(zone_a_tariffs):
-    # datetime(2027, 1, 13, 10, 0) bez tzinfo → ValueError
-    ...
+    # datetime bez tzinfo – nie wiadomo, który to moment
+    with pytest.raises(ValueError):
+        calculate_price(zone_a_tariffs, datetime(2027, 1, 13, 10, 0), 60)
 
 
 # --- G. calculate_end ----------------------------------------------------------------
@@ -430,3 +440,23 @@ def test_refund_naive_cancelled_at_raises(zone_a_tariffs):
             Decimal("9.00"),
             datetime(2027, 1, 13, 10, 0),  # bez strefy czasowej
         )
+
+
+# --- I. current_tariff (cennik „na dziś”) ----------------------------------------------
+
+
+def test_current_tariff_uses_polish_date():
+    # 13.01.2027, 23:30 UTC = 14.01 00:30 PL → obowiązuje już v2 (od 14.01)
+    tariffs = [
+        make_tariff(**V1),
+        make_tariff(version=2, valid_from=date(2027, 1, 14)),
+    ]
+
+    assert current_tariff(tariffs, utc(WEDNESDAY, 23, 30)).version == 2
+    assert current_tariff(tariffs, utc(WEDNESDAY, 22, 30)).version == 1
+
+
+def test_current_tariff_none_when_no_valid_tariff():
+    tariffs = [make_tariff(valid_from=date(2028, 1, 1))]
+
+    assert current_tariff(tariffs, utc(WEDNESDAY, 9)) is None

@@ -41,6 +41,19 @@ def _tariff_for(tariffs: list[Tariff], day: date) -> Tariff | None:
     return max(valid, key=lambda t: t.version, default=None)
 
 
+def current_tariff(tariffs: list[Tariff], moment: datetime) -> Tariff | None:
+    """Taryfa obowiązująca w chwili `moment` – np. do pokazania cennika „na dziś”.
+
+    Dzień liczony jest w czasie polskim (23:30 UTC zimą to już następny dzień).
+
+    Raises:
+        ValueError: gdy moment nie ma strefy czasowej.
+    """
+    if moment.tzinfo is None:
+        raise ValueError("Chwila musi mieć strefę czasową")
+    return _tariff_for(tariffs, moment.astimezone(LOCAL_TZ).date())
+
+
 def _rule_for(tariff: Tariff, moment: datetime) -> PricingRule | None:
     """Reguła taryfy pasująca do dnia tygodnia i godziny (czasu lokalnego)."""
     return next(
