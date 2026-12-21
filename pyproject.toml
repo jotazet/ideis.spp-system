@@ -18,3 +18,21 @@ dev = [
     "pytest-cov>=7.1.0",
     "ruff>=0.17.7",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]             # pytest szuka testów tylko w tests/
+addopts = "-ra --strict-markers"  # -ra: podsumowanie pominiętych/nieudanych; literówka w markerze = błąd
+
+[tool.ruff]
+line-length = 88                  # domyślna długość linii (jak black)
+
+[tool.ruff.lint]
+select = [
+    "E", "W",  # pycodestyle – styl PEP 8
+    "F",       # pyflakes – nieużywane importy, niezdefiniowane nazwy
+    "I",       # isort – kolejność importów
+    "B",       # bugbear – typowe pułapki (np. mutowalne domyślne argumenty)
+    "UP",      # pyupgrade – nowsza składnia Pythona
+    "SIM",     # uproszczenia kodu
+]
+ignore = ["E501"]  # długość linii pilnuje `ruff format`; komentarzy i docstringów nie łamie
