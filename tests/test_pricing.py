@@ -16,6 +16,7 @@ from app.services.pricing import (
     calculate_end,
     calculate_price,
     calculate_refund,
+    current_tariff,
 )
 from tests.helpers import (
     FRIDAY,
@@ -439,3 +440,23 @@ def test_refund_naive_cancelled_at_raises(zone_a_tariffs):
             Decimal("9.00"),
             datetime(2027, 1, 13, 10, 0),  # bez strefy czasowej
         )
+
+
+# --- I. current_tariff (cennik „na dziś”) ----------------------------------------------
+
+
+def test_current_tariff_uses_polish_date():
+    # 13.01.2027, 23:30 UTC = 14.01 00:30 PL → obowiązuje już v2 (od 14.01)
+    tariffs = [
+        make_tariff(**V1),
+        make_tariff(version=2, valid_from=date(2027, 1, 14)),
+    ]
+
+    assert current_tariff(tariffs, utc(WEDNESDAY, 23, 30)).version == 2
+    assert current_tariff(tariffs, utc(WEDNESDAY, 22, 30)).version == 1
+
+
+def test_current_tariff_none_when_no_valid_tariff():
+    tariffs = [make_tariff(valid_from=date(2028, 1, 1))]
+
+    assert current_tariff(tariffs, utc(WEDNESDAY, 9)) is None

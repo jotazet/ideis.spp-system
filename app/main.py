@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from app import models  # noqa: F401 – rejestruje modele w Base.metadata
 from app.config import settings
 from app.db import Base, SessionLocal, engine
+from app.routers import parkings, zones
 from app.seed import seed
 
 
@@ -21,11 +22,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    title="System Strefy Płatn  ego Parkowania",
+    title="System Strefy Płatnego Parkowania",
     version=settings.app_version,
     description="API do zarządzania prostą strefą płatnego parkowania.",
     lifespan=lifespan,
 )
+
+app.include_router(zones.router)
+app.include_router(parkings.router)
 
 
 @app.get("/")
