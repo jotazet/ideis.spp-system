@@ -1,0 +1,27 @@
+# Sekrety – nigdy nie mogą trafić do obrazu
+.env
+.env.*
+!.env.example
+
+# Środowisko i cache z Twojego komputera
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Lokalna baza SQLite
+*.db
+
+# Rzeczy niepotrzebne do uruchomienia aplikacji
+.git/
+.github/
+.idea/
+.vscode/
+tests/
+docs/
+README.md
+Dockerfile
+.dockerignore
