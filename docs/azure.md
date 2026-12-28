@@ -189,10 +189,10 @@ az webapp identity assign -g ideis.spp-system -n app-spp-system
 - **`APP_ENV=production`** – widoczne w `GET /`.
 - **HTTPS only, TLS ≥ 1.2, FTPS wyłączone** – bez nieszyfrowanego ruchu i bez wgrywania plików przez FTP.
 - **Logi kontenera** zapisywane w systemie plików App Service.
-- **Tożsamość aplikacji (system-assigned)** – na przyszłość: aplikacja może logować się do
-  Azure SQL bez hasła (patrz „Otwarte sprawy”).
+- **Tożsamość aplikacji (system-assigned)** – aplikacja loguje się nią do Azure SQL bez hasła
+  (krok 7).
 
-Bazy nie podpinamy jeszcze (`DB_HOST` nieustawione), więc aplikacja w Azure użyje SQLite w kontenerze.
+Bazę podpinamy w kroku 7.
 
 ## Krok 6. Tożsamość dla GitHub Actions (bez haseł)
 
@@ -218,14 +218,48 @@ az role assignment create --assignee-object-id $PID --assignee-principal-type Se
 - **Rola Website Contributor** tylko na **tej jednej aplikacji** – GitHub może ją wdrażać
   i restartować, ale nie ma dostępu do bazy, budżetu ani innych zasobów.
 
-W #7 do GitHub (environment `production`) trafią trzy wartości – nie są tajne, ale nie
-wpisujemy ich do repozytorium:
+## Krok 7. Logowanie aplikacji do bazy (bez hasła)
+
+Adres bazy w ustawieniach aplikacji. `DB_USER` i `DB_PASSWORD` zostają puste – wtedy
+`app/config.py` łączy się z `Authentication=ActiveDirectoryMsi`, czyli tożsamością aplikacji:
 
 ```bash
-az identity show -g ideis.spp-system -n id-spp-github --query clientId -o tsv   # AZURE_CLIENT_ID
-az account show --query tenantId -o tsv                                      # AZURE_TENANT_ID
-az account show --query id -o tsv                                            # AZURE_SUBSCRIPTION_ID
+az webapp config appsettings set -g ideis.spp-system -n app-spp-system \
+  --settings DB_HOST=sql-spp-system-26da39.database.windows.net DB_NAME=sqldb-spp-system
 ```
+
+Baza musi jeszcze znać tę tożsamość. Portal → baza `sqldb-spp-system` → *Query editor* →
+logowanie przez Microsoft Entra (konto administratora serwera). Gdy portal zgłosi blokadę
+firewalla, trzeba dodać regułę dla swojego IP. Potem:
+
+```sql
+CREATE USER [app-spp-system] FROM EXTERNAL PROVIDER;
+ALTER ROLE db_datareader ADD MEMBER [app-spp-system];
+ALTER ROLE db_datawriter ADD MEMBER [app-spp-system];
+ALTER ROLE db_ddladmin ADD MEMBER [app-spp-system];
+```
+
+- `db_datareader` / `db_datawriter` – odczyt i zapis danych,
+- `db_ddladmin` – aplikacja przy starcie sama tworzy brakujące tabele.
+
+Po usunięciu i ponownym założeniu aplikacji tożsamość jest nowa: trzeba wykonać
+`DROP USER [app-spp-system]` i powtórzyć polecenia.
+
+## Krok 8. GitHub – environment `production`
+
+Settings → Environments → `production`, wdrażać można **tylko z gałęzi `main`**. Wartości są
+w environment, więc widzą je tylko joby, które go używają:
+
+```bash
+gh secret set AZURE_CLIENT_ID --env production \
+  --body "$(az identity show -g ideis.spp-system -n id-spp-github --query clientId -o tsv)"
+gh secret set AZURE_TENANT_ID --env production --body "$(az account show --query tenantId -o tsv)"
+gh secret set AZURE_SUBSCRIPTION_ID --env production --body "$(az account show --query id -o tsv)"
+gh variable set AZURE_WEBAPP_NAME --env production --body app-spp-system
+```
+
+W GitHubie nie ma `DATABASE_URL` (baza nie ma hasła) ani `APPLICATIONINSIGHTS_CONNECTION_STRING`
+(jest w ustawieniach aplikacji w Azure, a wdrożenie go nie potrzebuje).
 
 ---
 
@@ -252,11 +286,6 @@ az sql db show -g ideis.spp-system -s sql-spp-system-26da39 -n sqldb-spp-system 
 
 ## Otwarte sprawy
 
-- **Logowanie aplikacji do bazy.** Serwer SQL nie ma hasła (tylko Entra ID), a aplikacja
-  (`app/config.py`) łączy się dziś loginem i hasłem SQL. Do wyboru przy podpinaniu bazy:
-  1. *(zalecane)* tożsamość aplikacji: w bazie `CREATE USER [app-spp-system] FROM EXTERNAL PROVIDER`
-     + role, a w aplikacji połączenie z `Authentication=ActiveDirectoryMsi` – bez żadnego hasła;
-  2. włączyć logowanie SQL na serwerze i trzymać hasło w ustawieniach aplikacji / GitHub Secrets.
 - **Obraz w ghcr.io** – po pierwszym wypchnięciu (#8) paczka musi być publiczna
   (GitHub → Packages → ustawienia paczki), inaczej App Service jej nie pobierze.
 - **Koszty** – sprawdzone 2026-12-28: 0 EUR od początku miesiąca (App Service i SQL Database).
