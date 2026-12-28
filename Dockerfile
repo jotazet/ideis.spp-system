@@ -22,6 +22,8 @@ FROM python:3.15-slim
 # Sterownik ODBC Driver 18 dla pyodbc (Azure SQL). Na początku etapu, bo zmienia się
 # rzadko (cache) i jako root (apt-get). curl jest potrzebny tylko do pobrania
 # repozytorium Microsoftu, więc usuwamy go w tym samym RUN, razem z listami apt.
+# libgssapi-krb5-2 (ładowanie sterownika) i libcurl4t64 (token tożsamości aplikacji)
+# podajemy jawnie: paczka sterownika ich nie wymaga, a autoremove by je usunął.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates \
     && . /etc/os-release \
@@ -30,7 +32,8 @@ RUN apt-get update \
     && dpkg -i /tmp/packages-microsoft-prod.deb \
     && rm /tmp/packages-microsoft-prod.deb \
     && apt-get update \
-    && ACCEPT_EULA=Y apt-get install -y --no-install-recommends msodbcsql18 \
+    && ACCEPT_EULA=Y apt-get install -y --no-install-recommends \
+        msodbcsql18 libgssapi-krb5-2 libcurl4t64 \
     && apt-get purge -y curl \
     && apt-get autoremove -y \
     && rm -rf /var/lib/apt/lists/*
