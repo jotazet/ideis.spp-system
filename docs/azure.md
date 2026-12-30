@@ -183,8 +183,8 @@ az webapp identity assign -g ideis.spp-system -n app-spp-system
 
 - **Plan** = maszyna, na której działa aplikacja. F1 jest darmowy: 60 min CPU dziennie, 1 GB RAM,
   aplikacja usypia się bez ruchu (pierwsze wejście po przerwie trwa dłużej).
-- **Obraz** `ghcr.io/jotazet/ideis.spp-system:latest` – wypchnie go CD (#8). Do tego czasu
-  aplikacja nie wystartuje (obrazu jeszcze nie ma) – to oczekiwane.
+- **Obraz** `ghcr.io/jotazet/ideis.spp-system:latest` – wypycha go CD (krok 9). Przed
+  pierwszym wdrożeniem aplikacja nie wystartuje, bo obrazu jeszcze nie ma.
 - **`WEBSITES_PORT=8000`** – na tym porcie nasłuchuje uvicorn w kontenerze.
 - **`APP_ENV=production`** – widoczne w `GET /`.
 - **HTTPS only, TLS ≥ 1.2, FTPS wyłączone** – bez nieszyfrowanego ruchu i bez wgrywania plików przez FTP.
@@ -261,6 +261,31 @@ gh variable set AZURE_WEBAPP_NAME --env production --body app-spp-system
 W GitHubie nie ma `DATABASE_URL` (baza nie ma hasła) ani `APPLICATIONINSIGHTS_CONNECTION_STRING`
 (jest w ustawieniach aplikacji w Azure, a wdrożenie go nie potrzebuje).
 
+## Krok 9. Automatyczne wdrożenie (CD)
+
+`.github/workflows/cd.yml` uruchamia się po każdym merge do `main` (albo ręcznie z zakładki
+Actions):
+
+1. **CI** – te same testy, lint i build co na PR,
+2. **Obraz w ghcr.io** – build i push z dwoma tagami: SHA commita i `latest`,
+3. **Wdrożenie na Azure** (environment `production`):
+   - sprawdza, czy obraz da się pobrać bez logowania,
+   - loguje się do Azure przez OIDC, bez hasła,
+   - ustawia w aplikacji obraz z tagiem SHA,
+   - czeka do 10 minut, aż `/health` i `/products` zwrócą 200, a `GET /` pokaże wersję = SHA.
+
+**Pierwsze wdrożenie.** Nowa paczka w `ghcr.io` może być prywatna. Wtedy job zatrzyma się na
+pierwszym kroku. Trzeba ją raz upublicznić: GitHub → profil → *Packages* → `ideis.spp-system` →
+*Package settings* → *Change visibility* → *Public*, a potem w przebiegu kliknąć
+*Re-run failed jobs*.
+
+**Powrót do starszej wersji:**
+
+```bash
+az webapp config container set -g ideis.spp-system -n app-spp-system \
+  --container-image-name ghcr.io/jotazet/ideis.spp-system:<SHA commita>
+```
+
 ---
 
 ## Przydatne polecenia na co dzień
@@ -286,6 +311,4 @@ az sql db show -g ideis.spp-system -s sql-spp-system-26da39 -n sqldb-spp-system 
 
 ## Otwarte sprawy
 
-- **Obraz w ghcr.io** – po pierwszym wypchnięciu (#8) paczka musi być publiczna
-  (GitHub → Packages → ustawienia paczki), inaczej App Service jej nie pobierze.
 - **Koszty** – sprawdzone 2026-12-28: 0 EUR od początku miesiąca (App Service i SQL Database).
