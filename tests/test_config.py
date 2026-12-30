@@ -3,6 +3,7 @@
 from sqlalchemy.dialects.mssql.pyodbc import MSDialect_pyodbc
 
 from app.config import Settings
+from app.db import _engine_options
 
 
 def odbc_string(**values) -> str:
@@ -37,3 +38,13 @@ def test_db_user_uses_password():
     assert "UID=login" in result
     assert "PWD=haslo-testowe" in result
     assert "Authentication=" not in result
+
+
+def test_azure_sql_waits_for_paused_database():
+    settings = Settings(
+        _env_file=None, db_host="serwer.database.windows.net", db_name="baza"
+    )
+
+    options = _engine_options(settings.database_url)
+
+    assert options["connect_args"] == {"timeout": 60}

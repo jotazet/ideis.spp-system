@@ -279,9 +279,9 @@ przetrwają restart (lokalny plik SQLite).
   Microsoftu – instrukcja dla Debiana w linku poniżej). Lokalnie i w testach używasz SQLite, więc
   sterownik jest potrzebny tylko w obrazie.
 - Format `DATABASE_URL` dla SQLAlchemy:
-  `mssql+pyodbc://<user>:<haslo>@<serwer>.database.windows.net:1433/<baza>?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=no&Connection+Timeout=60`
+  `mssql+pyodbc://<user>:<haslo>@<serwer>.database.windows.net:1433/<baza>?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=no`
   (hasło ze znakami specjalnymi trzeba zakodować w URL – `urllib.parse.quote_plus`).
-- `Connection Timeout=60` – bo baza po auto-pauzie budzi się dłuższą chwilę.
+- `connect_args={"timeout": 60}` w `create_engine` (sterownik ignoruje `Connection Timeout` w adresie) – bo baza po auto-pauzie budzi się dłuższą chwilę.
 
 📚 [Instalacja ODBC Driver 18 na Linuksie](https://learn.microsoft.com/en-us/sql/connect/odbc/linux-mac/installing-the-microsoft-odbc-driver-for-sql-server) ·
 [SQLAlchemy – dialekt MSSQL/pyodbc](https://docs.sqlalchemy.org/en/20/dialects/mssql.html#module-sqlalchemy.dialects.mssql.pyodbc)

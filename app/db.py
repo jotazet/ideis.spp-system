@@ -48,8 +48,13 @@ def _engine_options(url: URL) -> dict:
     if url.get_backend_name() == "sqlite":
         # FastAPI obsługuje żądania w wielu wątkach – SQLite domyślnie tego zabrania
         return {"connect_args": {"check_same_thread": False}}
-    # Azure SQL: nie trzymamy otwartych połączeń, żeby baza mogła się auto-pauzować
-    return {"poolclass": NullPool}
+    return {
+        # Nie trzymamy otwartych połączeń, żeby baza mogła się auto-pauzować
+        "poolclass": NullPool,
+        # Uśpiona baza budzi się dłużej niż domyślne 15 s. Sterownik ODBC ignoruje
+        # "Connection Timeout" w adresie, dlatego czas (w sekundach) podajemy tutaj
+        "connect_args": {"timeout": 60},
+    }
 
 
 engine = create_engine(settings.database_url, **_engine_options(settings.database_url))
