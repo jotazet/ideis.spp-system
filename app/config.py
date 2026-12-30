@@ -32,7 +32,6 @@ class Settings(BaseSettings):
             "driver": "ODBC Driver 18 for SQL Server",
             "Encrypt": "yes",
             "TrustServerCertificate": "no",
-            "Connection Timeout": "60",
         }
         if not self.db_user:
             # Bez hasła: aplikacja loguje się tożsamością App Service (managed identity).

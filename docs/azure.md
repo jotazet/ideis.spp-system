@@ -202,7 +202,7 @@ az identity create -g ideis.spp-system -n id-spp-github -l belgiumcentral
 az identity federated-credential create -g ideis.spp-system --identity-name id-spp-github \
   -n github-production \
   --issuer https://token.actions.githubusercontent.com \
-  --subject repo:jotazet/ideis.spp-system:environment:production \
+  --subject "repo:jotazet@184491845/ideis.spp-system@1498142206:environment:production" \
   --audiences api://AzureADTokenExchange
 
 PID=$(az identity show -g ideis.spp-system -n id-spp-github --query principalId -o tsv)
@@ -215,6 +215,9 @@ az role assignment create --assignee-object-id $PID --assignee-principal-type Se
 - **Federated credential** – Azure ufa tokenom wystawionym przez GitHub, ale **tylko** dla
   repozytorium `jotazet/ideis.spp-system` i **tylko** dla jobów w environment `production`.
   Nie ma żadnego hasła ani klucza do przechowywania.
+  Liczby w `--subject` to stałe ID konta i repozytorium. Bez nich logowanie kończy się błędem
+  `AADSTS700213`. Aktualny początek nazwy pokazuje
+  `gh api repos/jotazet/ideis.spp-system/actions/oidc/customization/sub`.
 - **Rola Website Contributor** tylko na **tej jednej aplikacji** – GitHub może ją wdrażać
   i restartować, ale nie ma dostępu do bazy, budżetu ani innych zasobów.
 
